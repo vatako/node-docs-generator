@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <title>Экспорт документов</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 1000px; margin: 20px auto; padding: 0 10px; }
+    table { border-collapse: collapse; width: 100%; margin-top: 12px; }
+    th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+    th { background: #1f1f1f; color: #fff; }
+    tr:nth-child(even) td { background: #f7f7f7; }
+    .toolbar { display: flex; gap: 10px; align-items: center; margin: 12px 0; }
+    button, select { padding: 6px 10px; cursor: pointer; }
+    .status-new { color: #b07d00; font-weight: bold; }
+    .status-paid { color: #0a7a2f; font-weight: bold; }
+    .status-cancelled { color: #b00020; font-weight: bold; }
+    .error { color: #b00020; margin: 10px 0; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <h1>Экспорт заказов</h1>
+
+  <div class="toolbar">
+    <label>Статус:
+      <select id="statusFilter">
+        <option value="">Все</option>
+        <option value="new">Новые</option>
+        <option value="paid">Оплаченные</option>
+        <option value="cancelled">Отменённые</option>
+      </select>
+    </label>
+    <button id="exportBtn">Экспорт в Excel (.xlsx)</button>
+  </div>
+
+  <div id="error" class="error" hidden></div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Номер</th>
+        <th>Дата</th>
+        <th>Клиент</th>
+        <th>Статус</th>
+        <th>Позиций</th>
+        <th>Итого</th>
+        <th>PDF</th>
+      </tr>
+    </thead>
+    <tbody id="ordersBody"></tbody>
+  </table>
+
+  <script>
+    const statusFilter = document.getElementById('statusFilter');
+    const exportBtn = document.getElementById('exportBtn');
+    const ordersBody = document.getElementById('ordersBody');
+    const errorBox = document.getElementById('error');
+
+    function showError(msg) {
+      errorBox.textContent = msg;
+      errorBox.hidden = false;
+    }
+    function clearError() {
+      errorBox.hidden = true;
+      errorBox.textContent = '';
+    }
+
+    function fmtMoney(n) {
+      return Number(n).toLocaleString('ru-RU', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      }) + ' ₽';
+    }
+
+    async function loadOrders() {
+      clearError();
+      const status = statusFilter.value;
+      const url = status ? `/api/orders?status=${status}` : '/api/orders';
+      const res = await fetch(url);
+      const list = await res.json();
+
+      ordersBody.innerHTML = '';
+      if (list.length === 0) {
+        ordersBody.innerHTML = '<tr><td colspan="7">Заказов нет</td></tr>';
+        return;
+      }
+
+      list.forEach((o) => {
+        const total = o.items.reduce((acc, it) => acc + it.qty * it.price, 0);
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${o.number}</td>
+          <td>${o.date}</td>
+          <td>${o.customer.name}</td>
+          <td class="status-${o.status}">${o.status}</td>
+          <td>${o.items.length}</td>
+          <td>${fmtMoney(total)}</td>
+          <td>
+            <a href="/api/orders/${o.id}/pdf" target="_blank">Открыть PDF</a>
+            &nbsp;|&nbsp;
+            <a href="/api/orders/${o.id}/pdf?download=1">Скачать PDF</a>
+          </td>
+        `;
+        ordersBody.appendChild(tr);
+      });
+    }
+
+    statusFilter.addEventListener('change', loadOrders);
+
+    exportBtn.addEventListener('click', () => {
+      const status = statusFilter.value;
+      const url = status
+        ? `/api/orders/export/xlsx?status=${status}`
+        : '/api/orders/export/xlsx';
+      
+      window.location.href = url;
+    });
+
+    loadOrders();
+  </script>
+</body>
+</html>
